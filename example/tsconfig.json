@@ -1,0 +1,14 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "expo-sensitive-content": [
+        "../src/index.ts"
+      ],
+      "expo-sensitive-content/*": [
+        "../src/*"
+      ]
+    }
+  }
+}
