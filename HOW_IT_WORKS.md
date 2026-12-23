@@ -87,21 +87,65 @@ try await withTaskCancellationHandler {
 
 `withTaskCancellationHandler` is "run this, and if the task is cancelled meanwhile, also run that", like `signal.addEventListener('abort', …)` around a `fetch`.
 
-## 7. `[String: Any]` across a Task: `@unchecked Sendable`
+## 7. Typed results with `@Record`, and why that makes them `Sendable`
 
-The result goes back to JS as `[String: Any]`. Swift won't let that leave a `Task`, because `Any` could be anything, including something unsafe to share between threads. We know it only holds Bools, Strings and arrays of Strings, so we wrap it:
+The result goes back to JS as an `AnalysisResult` (`SensitiveRecords.swift`):
 
 ```swift
-struct SendablePayload: @unchecked Sendable { let value: [String: Any] }
+@Record
+struct AnalysisResult {
+  var isSensitive: Bool = false
+  var detectedTypes: [String]? = nil          // iOS 27
+  var shouldIndicateSensitivity: Bool? = nil  // iOS 26
+  ...
+}
 ```
 
-`@unchecked` means "I checked this myself". Use it only when you really have.
+`@Record` is a macro: it turns each stored `var` into a JS property. A field this iOS doesn't have stays `nil`, which
+reaches JS as `null`, and `src/index.ts` leaves it out (`!= null` catches both `null` and `undefined`).
 
-## 8. Keep closures in `definition()` small
+A struct made only of Bools, Strings and arrays is automatically **`Sendable`**: safe to pass from one thread to
+another. So the result can leave the analysis `Task` as it is.
 
-The first version put the video logic straight inside `AsyncFunction("analyzeVideo") { … }`. Swift's type checker gave up: *"failed to produce diagnostic for expression; please submit a bug report"*, with no hint where. `definition()` is one huge expression built by a result builder, so a complex closure inside it can be too much to type-check.
+Version 0.1 returned `[String: Any]` instead. Swift won't let that leave a `Task`, because `Any` could be anything,
+including something unsafe to share. It needed a wrapper that promised the compiler it was fine:
 
-The fix: one-line closures that call normal methods (`self.analyzeVideo(uri, options)`). The errors become readable again too.
+```swift
+struct SendablePayload: @unchecked Sendable { let value: [String: Any] }  // 0.1, gone now
+```
+
+`@unchecked` means "I checked this myself". A typed record means the compiler checks it for you.
+
+## 8. Modules API 2.0: methods instead of `definition()`
+
+Since version 0.2 (Expo SDK 59), the module is a class of normal methods:
+
+```swift
+@ExpoModule("ExpoSensitiveContent")
+public final class ExpoSensitiveContentModule: Module {
+  @Event("onVideoProgress")
+  var onVideoProgress: (VideoProgress) -> Void
+
+  @JS
+  func analyzeVideo(uri: String, options: VideoOptions) async throws -> AnalysisResult { ... }
+}
+```
+
+- `@JS` exposes a method to JS. `async` means JS gets a Promise.
+- `@Event` turns a property into an event: calling `onVideoProgress(VideoProgress(...))` sends it to JS listeners.
+  It replaces `Events("onVideoProgress")` plus `sendEvent("onVideoProgress", [...])`, and the payload is typed.
+- Three traps, all hit while porting:
+  1. **`@ExpoModule` needs the old name** (`"ExpoSensitiveContent"`). Without it, the name is the class name and JS
+     quietly doesn't find the module.
+  2. **`@Event` strips a leading `on`**: a property `onVideoProgress` is sent as `videoProgress` unless you give the
+     name. Our JS listens for `onVideoProgress`, so the name is spelled out.
+  3. **A module with `@Event` must subclass `Module`.** Events go through a dispatcher that `Module` provides. Leave
+     out `: Module` and the build fails inside the macro with *"no member `_eventDispatcher`"*, which doesn't say why.
+
+Version 0.1 used `definition()`. Its first try put the video logic straight inside `AsyncFunction("analyzeVideo") { … }`,
+and Swift's type checker gave up: *"failed to produce diagnostic for expression"*. `definition()` is one huge expression
+built by a result builder, so a complex closure inside it can be too much to type-check. The workaround was one-line
+closures calling private methods. With `@JS`, each function already *is* a method, so the workaround is gone.
 
 ## 9. Pitfalls this module avoids
 
