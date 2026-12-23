@@ -1,68 +1,54 @@
 import ExpoModulesCore
 
-/// Options JS passes to `analyzeVideo`. A `Record` turns a JS object into a Swift struct.
-struct VideoOptions: Record {
-  @Field var jobId: String?
-  @Field var reportProgress: Bool = false
-}
+// Modules API 2.0: each JS function is a normal method marked `@JS`; `@ExpoModule` binds them.
+// The argument is the name JS uses in requireOptionalNativeModule('ExpoSensitiveContent'). Without it, the name
+// would be the class name, and JS would quietly not find the module.
+//
+// `: Module` is still needed here: `@Event` sends through the event dispatcher that `Module` provides. A module
+// without events or lifecycle hooks can leave the superclass out.
+@ExpoModule("ExpoSensitiveContent")
+public final class ExpoSensitiveContentModule: Module {
+  // Calling this property sends the event to JS. `@Event` strips a leading "on" from the property name by default
+  // (`videoProgress`), so the name is given here to keep the one JS listens for.
+  @Event("onVideoProgress")
+  var onVideoProgress: (VideoProgress) -> Void
 
-public class ExpoSensitiveContentModule: Module {
-  public func definition() -> ModuleDefinition {
-    Name("ExpoSensitiveContent")
-
-    Events("onVideoProgress")
-
-    Function("isAvailable") { () -> Bool in
-      if #available(iOS 17.0, *) { return true }
-      return false
-    }
-
-    AsyncFunction("getPolicy") { () throws -> String in
-      guard #available(iOS 17.0, *) else { throw UnavailableException() }
-      return Analysis.policy()
-    }
-
-    // The closures stay one line each: the work is in the methods below. Big closures inside `definition()` can
-    // overwhelm Swift's type checker ("failed to produce diagnostic").
-    AsyncFunction("analyzeImage") { (uri: String) async throws -> [String: Any] in
-      guard #available(iOS 17.0, *) else { throw UnavailableException() }
-      return try await self.analyzeImage(uri)
-    }
-
-    AsyncFunction("analyzeVideo") { (uri: String, options: VideoOptions) async throws -> [String: Any] in
-      guard #available(iOS 17.0, *) else { throw UnavailableException() }
-      return try await self.analyzeVideo(uri, options)
-    }
-
-    Function("cancel") { (jobId: String) in
-      Jobs.cancel(jobId)
-    }
+  @JS
+  func isAvailable() -> Bool {
+    if #available(iOS 17.0, *) { return true }
+    return false
   }
 
-  @available(iOS 17.0, *)
-  private func analyzeImage(_ uri: String) async throws -> [String: Any] {
-    let result = try await Jobs.run(nil) { SendablePayload(value: try await Analysis.image(uri)) }
-    return result.value
+  // `async` so JS gets a Promise, as before.
+  @JS
+  func getPolicy() async throws -> String {
+    guard #available(iOS 17.0, *) else { throw UnavailableException() }
+    return Analysis.policy()
   }
 
-  @available(iOS 17.0, *)
-  private func analyzeVideo(_ uri: String, _ options: VideoOptions) async throws -> [String: Any] {
+  @JS
+  func analyzeImage(uri: String) async throws -> AnalysisResult {
+    guard #available(iOS 17.0, *) else { throw UnavailableException() }
+    return try await Jobs.run(nil) { try await Analysis.image(uri) }
+  }
+
+  @JS
+  func analyzeVideo(uri: String, options: VideoOptions) async throws -> AnalysisResult {
+    guard #available(iOS 17.0, *) else { throw UnavailableException() }
     let jobId = options.jobId
     var report: (@Sendable (Double) -> Void)? = nil
     if options.reportProgress, let jobId {
       // `[weak self]`: a progress update after the module is gone does nothing, instead of keeping it alive.
       report = { [weak self] fraction in
-        self?.sendEvent("onVideoProgress", ["jobId": jobId, "fraction": fraction])
+        self?.onVideoProgress(VideoProgress(jobId: jobId, fraction: fraction))
       }
     }
     let progress = report
-    let result = try await Jobs.run(jobId) { SendablePayload(value: try await Analysis.video(uri, onProgress: progress)) }
-    return result.value
+    return try await Jobs.run(jobId) { try await Analysis.video(uri, onProgress: progress) }
   }
-}
 
-/// `[String: Any]` isn't `Sendable` (Any could be anything), so it can't leave a Task as is. The values we put in are
-/// all Bools, Strings and arrays of Strings, so wrapping them is safe; `@unchecked` says "trust me" to the compiler.
-struct SendablePayload: @unchecked Sendable {
-  let value: [String: Any]
+  @JS
+  func cancel(jobId: String) {
+    Jobs.cancel(jobId)
+  }
 }
