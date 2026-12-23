@@ -29,6 +29,8 @@ if (isSensitive) showBlurred(photo, { forChild: policy === 'descriptiveIntervent
 | iOS 27+ | ✅ plus `detectedTypes`: `sexuallyExplicit`, `goreOrViolence` |
 | iOS 16.4, Android, web | ❌ `isAvailable()` is `false`, `getPolicy()` is `'disabled'`, checks reject with `ERR_UNAVAILABLE` |
 
+Needs **Expo SDK 59 or later** (the module uses Expo's Modules API 2.0). On SDK 58, install version 0.1.x: `npx expo install expo-sensitive-content@0.1`.
+
 Needs a [development build](https://docs.expo.dev/develop/development-builds/introduction/); it doesn't work in Expo Go.
 
 ## Who decides: the user, not the app

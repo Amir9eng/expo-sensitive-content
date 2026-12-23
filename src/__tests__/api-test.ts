@@ -44,6 +44,17 @@ test('analyzeImage: before iOS 26 only isSensitive comes back, with no undefined
   expect(result).toEqual({ isSensitive: true });
 });
 
+test('analyzeImage: null fields from native are left out, like missing ones', async () => {
+  mockNative.analyzeImage.mockResolvedValueOnce({
+    isSensitive: false,
+    detectedTypes: null,
+    shouldIndicateSensitivity: null,
+    shouldInterruptVideo: null,
+    shouldMuteAudio: null,
+  });
+  await expect(api.analyzeImage('file:///photo.jpg')).resolves.toEqual({ isSensitive: false });
+});
+
 test('analyzeImage: iOS 27 adds the types found and the advice flags', async () => {
   mockNative.analyzeImage.mockResolvedValueOnce({
     isSensitive: true,

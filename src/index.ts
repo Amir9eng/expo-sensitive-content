@@ -92,10 +92,11 @@ function cancelled() {
 function analysis(result: NativeAnalysis): SensitivityAnalysis {
   const out: SensitivityAnalysis = { isSensitive: result.isSensitive };
   if (result.detectedTypes) out.detectedTypes = result.detectedTypes as SensitiveContentType[];
-  if (result.shouldIndicateSensitivity !== undefined) {
+  // `!= null` is true for a value, false for both `null` and `undefined`.
+  if (result.shouldIndicateSensitivity != null) {
     out.shouldIndicateSensitivity = result.shouldIndicateSensitivity;
-    out.shouldInterruptVideo = result.shouldInterruptVideo;
-    out.shouldMuteAudio = result.shouldMuteAudio;
+    out.shouldInterruptVideo = result.shouldInterruptVideo ?? false;
+    out.shouldMuteAudio = result.shouldMuteAudio ?? false;
   }
   return out;
 }

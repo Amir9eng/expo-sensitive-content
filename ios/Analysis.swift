@@ -18,16 +18,16 @@ enum Analysis {
     }
   }
 
-  static func image(_ uri: String) async throws -> [String: Any] {
+  static func image(_ uri: String) async throws -> AnalysisResult {
     let file = try await MediaFiles.local(uri, allowDownload: true)
     defer { file.cleanup() }
     let result = try await SCSensitivityAnalyzer().analyzeImage(at: file.url)
-    return payload(result)
+    return AnalysisResult(result)
   }
 
   /// `onProgress` gets 0…1. Apple's handler reports progress through a Foundation `Progress`, which we watch with
   /// key-value observing (KVO): the old Objective-C way to listen for a property change.
-  static func video(_ uri: String, onProgress: (@Sendable (Double) -> Void)?) async throws -> [String: Any] {
+  static func video(_ uri: String, onProgress: (@Sendable (Double) -> Void)?) async throws -> AnalysisResult {
     let file = try await MediaFiles.local(uri, allowDownload: false)
     let handler = SCSensitivityAnalyzer().videoAnalysis(forFileAt: file.url)
 
@@ -47,30 +47,7 @@ enum Analysis {
     } onCancel: {
       handler.progress.cancel()
     }
-    return payload(result)
-  }
-
-  /// `[String: Any]` is what Expo sends to JS as an object. Newer fields are only added on the iOS that has them.
-  static func payload(_ result: SCSensitivityAnalysis) -> [String: Any] {
-    var dict: [String: Any] = ["isSensitive": result.isSensitive]
-    if #available(iOS 26.0, *) {
-      dict["shouldIndicateSensitivity"] = result.shouldIndicateSensitivity
-      dict["shouldInterruptVideo"] = result.shouldInterruptVideo
-      dict["shouldMuteAudio"] = result.shouldMuteAudio
-    }
-    if #available(iOS 27.0, *) {
-      dict["detectedTypes"] = result.detectedTypes.map(typeName).sorted()
-    }
-    return dict
-  }
-
-  @available(iOS 27.0, *)
-  private static func typeName(_ type: SCSensitivityAnalysis.ContentType) -> String {
-    switch type {
-    case .sexuallyExplicit: return "sexuallyExplicit"
-    case .goreOrViolence: return "goreOrViolence"
-    default: return type.rawValue  // a type added in a later iOS
-    }
+    return AnalysisResult(result)
   }
 }
 

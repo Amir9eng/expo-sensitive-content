@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased (0.2.0)
+
+- Needs Expo SDK 59 or later. On SDK 58, stay on 0.1.x.
+- Native code moved to Expo Modules API 2.0: `@ExpoModule`, `@JS`, `@Event` and `@Record` instead of `definition()`.
+  The JS API is the same.
+- Results are a typed record instead of a dictionary. Fields an older iOS doesn't have are still left out.
+
 ## 0.1.0
 
 First release.
