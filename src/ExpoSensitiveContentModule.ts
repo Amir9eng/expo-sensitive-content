@@ -5,15 +5,16 @@ import type {
   ExpoSensitiveContentModuleEvents,
 } from './ExpoSensitiveContent.types';
 
+// A field iOS doesn't have yet is missing or `null`, depending on how the native side encodes it.
 export type NativeAnalysis = {
   isSensitive: boolean;
-  detectedTypes?: string[];
-  shouldIndicateSensitivity?: boolean;
-  shouldInterruptVideo?: boolean;
-  shouldMuteAudio?: boolean;
+  detectedTypes?: string[] | null;
+  shouldIndicateSensitivity?: boolean | null;
+  shouldInterruptVideo?: boolean | null;
+  shouldMuteAudio?: boolean | null;
 };
 
-// Mirrors the Swift `definition()`.
+// Mirrors the `@JS` methods of the Swift module.
 declare class ExpoSensitiveContentNativeModule extends NativeModule<ExpoSensitiveContentModuleEvents> {
   isAvailable(): boolean;
   getPolicy(): Promise<AnalysisPolicy>;
